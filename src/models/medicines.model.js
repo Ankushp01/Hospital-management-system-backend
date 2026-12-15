@@ -2,28 +2,38 @@ import mongoose from 'mongoose';
 
 const medicineSchema = new mongoose.Schema(
     {
-        doctor: {
+        doctorId: {
             type: mongoose.Schema.Types.ObjectId,
             ref: 'Doctor',
-            required: true
+            required: true,
         },
-        patient: {
+        patientId: {
             type: mongoose.Schema.Types.ObjectId,
             ref: 'Patient',
-            required: true
+            required: true,
+        },
+        appointmentId: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: 'Appointment',
+            default: null,
         },
         medicines: {
-            type: Array,
-            required: true
+            type: [String],
+            required: true,
+            validate: {
+                validator: (arr) => Array.isArray(arr) && arr.length > 0,
+                message: 'At least one medicine is required',
+            },
         },
-        // diseaseName: {
-        //   type: String,
-        // },
-        // diagnosis: {
-        //   type: String,
-        // }
+        notes: {
+            type: String,
+            trim: true,
+        },
     },
     { timestamps: true }
 );
 
-export const Medicine = mongoose.model("Medicine", medicineSchema);
+medicineSchema.index({ patientId: 1, createdAt: -1 });
+medicineSchema.index({ doctorId: 1, createdAt: -1 });
+
+export const Medicine = mongoose.model('Medicine', medicineSchema);

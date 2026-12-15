@@ -1,18 +1,23 @@
-import mongoose from 'mongoose'
-import { login, registerUser, registerAdmin, logOut } from '../controllers/user.controller.js'
-import { Router } from 'express'
-import { verifyToken } from '../middlewares/auth.middleware.js'
-import { upload } from '../middlewares/multer.middleware.js'
+import { Router } from 'express';
+import { register, login, refresh, logout } from '../controllers/auth.controller.js';
+import { authenticate } from '../middlewares/auth.middleware.js';
+import { upload } from '../middlewares/multer.middleware.js';
+import { validate } from '../middlewares/validate.middleware.js';
+import { authLimiter } from '../middlewares/rateLimit.middleware.js';
+import { loginSchema, registerPatientSchema } from '../validators/schemas.js';
 
-const router = Router()
+const router = Router();
 
-router.route('/register').post(
+router.post(
+    '/register',
+    authLimiter,
     upload.single('avatar'),
-    registerUser
+    validate({ body: registerPatientSchema }),
+    register
 );
 
-router.route('/register/admin').post(registerAdmin)
-router.route('/login').post(login)
-router.route('/logout').post(verifyToken, logOut)
+router.post('/login', authLimiter, validate({ body: loginSchema }), login);
+router.post('/refresh', authLimiter, refresh);
+router.post('/logout', authenticate, logout);
 
-export default router
+export default router;

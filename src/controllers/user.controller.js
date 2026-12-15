@@ -1,265 +1,146 @@
-import { User } from '../models/user.model.js'
-import { Doctor } from '../models/doctor.model.js'
-import { Patient } from '../models/patient.model.js'
-import { Staff } from '../models/staff.model.js'
-import { ApiResponse } from '../utils/ApiResponse.js'
-import { ApiError } from '../utils/ApiError.js'
-import { asyncHandler } from '../utils/asyncHandler.js'
-import { uploadOnCloudinary } from '../utils/cloudinary.js'
-import { log } from 'console'
-// import { Admin } from 'mongodb'
+import { asyncHandler } from '../utils/asyncHandler.js';
+import { ApiResponse } from '../utils/ApiResponse.js';
+import { ApiError } from '../utils/ApiError.js';
+import { User } from '../models/user.model.js';
+import { Doctor } from '../models/doctor.model.js';
+import { Patient } from '../models/patient.model.js';
+import { Staff } from '../models/staff.model.js';
+import { Appointment } from '../models/appointment.model.js';
+import { ROLES } from '../constants/roles.js';
+import { toDoctorDTO, toPatientDTO, toUserDTO } from '../dtos/index.js';
+import { getProfileForUser, provisionUserByAdmin } from '../services/auth.service.js';
 
-const generateAccessAndRefreshToken = async (userId) => {
-    try {
-        const user = await User.findOne(userId)
-        const accessToken = user.generateAccessToken()
-        const refreshToken = user.generateRefreshToken()
-
-        user.refreshToken = refreshToken;
-        user.save({ validateBeforeSave: false });
-
-        return { accessToken, refreshToken }
-    } catch (error) {
-        throw new ApiError(500, 'Something went wrong while generating access and refresh token')
-    }
-}
-
-const registerUser = asyncHandler(async (req, res) => {
-    console.log(req.body);
-
-    const { fullName, profession, email, password, gender,
-        age, city, specialization, hospital,
-        work, dateOfJoining } = req.body;
-
-    if ([fullName, profession, email, password].some(field => !field || field.trim() === '')) {
-        throw new ApiError(400, 'All required fields must be provided');
-    }
-
-    const userExists = await User.findOne({ email });
-    if (userExists) {
-        throw new ApiError(400, 'User already exists');
-    }
-
-    const modelMap = {
-        Doctor,
-        Patient,
-        Staff,
-        // Admin
-    };
-
-    const professionData = {
-        Doctor: { fullName, age, city, specialization, hospital },
-        Patient: { fullName, age, gender },
-        Staff: { fullName, work, dateOfJoining }
-    };
-
-    const ProfileModel = modelMap[profession];
-    if (!ProfileModel) {
-        throw new ApiError(400, 'Invalid profession type');
-    }
-
-    const avatarLocalPath = req.file?.path;
-
-    // const coverImageLocalPath = req.files?.coverImage[0]?.path;
-
-    if (!avatarLocalPath) {
-        throw new ApiError(400, 'Avatar is required')
-    }
-
-    let avatar = await uploadOnCloudinary(avatarLocalPath)
-
-    let avatarUrl = avatar?.url
-
-    if (!avatarUrl) {
-        throw new ApiError(401, "Avatar is not provided");
-    }
-
-    const user = await User.create({
-        fullName,
-        profession,
-        email,
-        password,
-        avatar: avatarUrl
-    })
-
-    const profile = await ProfileModel.create({ userId: user._id, ...professionData[profession] });
-
-    return res.status(201).json({
-        name: user.fullName,
-        email: user.email,
-        profession: user.profession,
-        avatar: avatarUrl
-    })
-});
-
-const registerAdmin = asyncHandler(async (req, res) => {
-    console.log(req.body);
-
-    const { fullName, profession, email, password } = req.body;
-
-    if ([fullName, profession, email, password].some(field => !field || field.trim() === '')) {
-        throw new ApiError(400, 'All required fields must be provided');
-    }
-
-    const userExists = await User.findOne({ email });
-    if (userExists) {
-        throw new ApiError(400, 'User already exists');
-    }
-
-    // console.log(profession);
-
-    const user = await User.create({
-        fullName,
-        profession,
-        email,
-        password,
-    })
-
-    return res.status(201).json({
-        name: user.fullName,
-        email: user.email,
-        profession: user.profession,
-    })
-});
-
-const login = asyncHandler(async (req, res) => {
-    console.log("🚀 Login route hit");
-
-    const { email, password } = req.body;
-    console.log("Email:", email);
-    console.log("Password:", password);
-
-    const user = await User.findOne({ email })
-
-    if (!user) throw new Error("User not found");
-
-    const isValid = await user.passwordCheck(password);
-    if (!isValid) throw new Error("Invalid password");
-
-    const { accessToken, refreshToken } = await generateAccessAndRefreshToken(user._id);
-
-    // user.refreshToken = refreshToken;
-    // req.user=user
-    await user.save({ validateBeforeSave: false });
-
-    res
+export const getUserDetails = asyncHandler(async (req, res) => {
+    const profile = await getProfileForUser(req.user);
+    return res
         .status(200)
-        .cookie("accessToken", accessToken, {
-            httpOnly: true,
-            secure: false,
-            sameSite: "strict"
-        })
-        .cookie("refreshToken", refreshToken, {
-            httpOnly: true,
-            secure: false,
-            sameSite: "strict"
-        })
-        .json(user);
+        .json(new ApiResponse(200, toUserDTO(req.user, profile), 'User profile retrieved'));
 });
 
-// const login = asyncHandler(async (req, res) => {
-//     try {
-//         console.log("🚀 Login route hit");
-//         res.json({ message: "Test successful" });
-//     } catch (error) {
-//         console.error("❌ Error:", error);
-//         res.status(500).json({ error: error.message });
-//     }
-// });
+export const updateUser = asyncHandler(async (req, res) => {
+    const { fullName, profileData } = req.body;
+    const user = await User.findById(req.user._id);
+    if (!user) {
+        throw new ApiError(404, 'User not found');
+    }
 
-const updateUser = asyncHandler(async (req, res) => {
-    const userId = req.user._id
-    const { fullName, email, profileData, byDoctor, medicine } = req.body
+    if (fullName) {
+        user.fullName = fullName;
+    }
 
     const modelMap = {
-        Doctor,
-        Patient,
-        Staff
+        [ROLES.DOCTOR]: Doctor,
+        [ROLES.PATIENT]: Patient,
+        [ROLES.STAFF]: Staff,
     };
 
-    const user = await User.findById(userId)
-    if (!user) throw new ApiError(404, "User not found");
-    if (fullName) user.fullName = fullName;
-    if (email) user.email = email;
-
-    const Model = modelMap[user.profession];
-    if (Model && user.profile && profileData) {
-        await Model.findByIdAndUpdate(
-            user.profile,
-            profileData,
-            {
-                new: true,
-                runValidators: true
-            })
+    const ProfileModel = modelMap[user.profession];
+    let updatedProfile = null;
+    if (ProfileModel) {
+        const updateFields = {
+            ...(fullName ? { fullName } : {}),
+            ...(profileData || {}),
+        };
+        if (Object.keys(updateFields).length > 0) {
+            updatedProfile = await ProfileModel.findOneAndUpdate(
+                { userId: user._id },
+                { $set: updateFields },
+                { new: true, runValidators: true }
+            );
+        } else {
+            updatedProfile = await ProfileModel.findOne({ userId: user._id });
+        }
     }
 
     await user.save();
 
     return res
         .status(200)
-        .json(new ApiResponse(201, null, 'User updated successfully'))
-})
+        .json(new ApiResponse(200, toUserDTO(user, updatedProfile), 'User updated successfully'));
+});
 
-const logOut = asyncHandler(async (req, res) => {
-    await User.findByIdAndUpdate(req.user._id,
-        {
-            $unset: {
-                refreshToken: 1
-            }
-        },
-        {
-            new: true
-        }
-    )
-
-    const options = {
-        httpOnly: true,
-        // secure: true
+export const getUserList = asyncHandler(async (req, res) => {
+    const { page = 1, limit = 20, profession } = req.validatedQuery || {};
+    const filter = {};
+    if (profession) {
+        filter.profession = profession;
     }
 
-    return res
-        .status(200)
-        .clearCookie("accessToken", options)
-        .clearCookie("refreshToken", options)
-        .json(
-            new ApiResponse(
-                200,
-                {},
-                "User logged out successfully"
-            )
+    const skip = (page - 1) * limit;
+    const [users, total] = await Promise.all([
+        User.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit),
+        User.countDocuments(filter),
+    ]);
+
+    return res.status(200).json(
+        new ApiResponse(
+            200,
+            {
+                items: users.map((u) => toUserDTO(u)),
+                pagination: {
+                    page,
+                    limit,
+                    total,
+                    totalPages: Math.ceil(total / limit),
+                },
+            },
+            'Users retrieved successfully'
         )
-})
-
-const getUserDetails = asyncHandler(async (req, res) => {
-    const user = await User.findById(req.user._id);
-
-    if (!user) {
-        throw new ApiError(404, "User not found");
-    }
-
-    res.status(200).json(new ApiResponse(200, user));
+    );
 });
 
-const getUserList = asyncHandler(async (req, res) => {
-    const user = await User.find();
-
-    if (user.length === 0) {
-        throw new ApiError(404, "No users found");
-    }
-
-    res.status(200).json(new ApiResponse(200, user, 'User Lists is returned'));
-});
-
-const getAllDoctors = asyncHandler(async (req, res) => {
-    const doctors = await Doctor.find();
-
-    if (doctors.length === 0) {
-        throw new ApiError(404, "No doctors found.");
-    }
-
+export const createUserByAdmin = asyncHandler(async (req, res) => {
+    const created = await provisionUserByAdmin(req.body);
     return res
-        .status(200)
-        .json(new ApiResponse(200, doctors, "Doctors successfully listed."));
+        .status(201)
+        .json(new ApiResponse(201, created, `${created.profession} account created successfully`));
 });
 
-export { registerUser, registerAdmin, login, logOut, updateUser, getUserDetails, getUserList, getAllDoctors };
+export const getAllDoctors = asyncHandler(async (req, res) => {
+    const { page = 1, limit = 50 } = req.validatedQuery || {};
+    const skip = (page - 1) * limit;
+    const [doctors, total] = await Promise.all([
+        Doctor.find().populate('userId', 'avatar').sort({ fullName: 1 }).skip(skip).limit(limit),
+        Doctor.countDocuments(),
+    ]);
+
+    return res.status(200).json(
+        new ApiResponse(
+            200,
+            doctors.map(toDoctorDTO),
+            'Doctors retrieved successfully',
+            { page, limit, total, totalPages: Math.ceil(total / limit) }
+        )
+    );
+});
+
+export const getPatients = asyncHandler(async (req, res) => {
+    const { page = 1, limit = 20 } = req.validatedQuery || {};
+    const skip = (page - 1) * limit;
+
+    let filter = {};
+    if (req.user.profession === ROLES.DOCTOR) {
+        const doctor = await Doctor.findOne({ userId: req.user._id });
+        if (!doctor) {
+            return res.status(200).json(new ApiResponse(200, { items: [], pagination: { page, limit, total: 0, totalPages: 0 } }));
+        }
+        const patientIds = await Appointment.distinct('patientId', { doctorId: doctor._id });
+        filter = { _id: { $in: patientIds } };
+    }
+
+    const [patients, total] = await Promise.all([
+        Patient.find(filter).sort({ fullName: 1 }).skip(skip).limit(limit),
+        Patient.countDocuments(filter),
+    ]);
+
+    return res.status(200).json(
+        new ApiResponse(
+            200,
+            {
+                items: patients.map(toPatientDTO),
+                pagination: { page, limit, total, totalPages: Math.ceil(total / limit) },
+            },
+            'Patients retrieved successfully'
+        )
+    );
+});

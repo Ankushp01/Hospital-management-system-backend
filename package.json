@@ -9,9 +9,15 @@
   "license": "ISC",
   "author": "hero prasad",
   "type": "module",
-  "main": "index.js",
+  "main": "src/server.js",
   "scripts": {
-    "dev": "nodemon -r dotenv/config --experimental-json-modules src/index.js"
+    "start": "node src/server.js",
+    "dev": "nodemon src/server.js",
+    "lint": "eslint src tests",
+    "test": "node --test tests/*.test.js",
+    "migrate:ttl:dry": "node src/migrations/removeAppointmentTtl.js --dry-run",
+    "migrate:ttl:exec": "node src/migrations/removeAppointmentTtl.js --execute",
+    "seed:admin": "node src/migrations/seedAdmin.js"
   },
   "dependencies": {
     "bcrypt": "^6.0.0",
@@ -20,10 +26,17 @@
     "cors": "^2.8.5",
     "dotenv": "^16.5.0",
     "express": "^5.1.0",
+    "express-rate-limit": "^8.3.2",
+    "helmet": "^8.1.0",
     "jsonwebtoken": "^9.0.2",
     "mongodb": "^6.17.0",
     "mongoose": "^8.16.0",
     "multer": "^2.0.2",
-    "nodemon": "^3.1.10"
+    "nodemon": "^3.1.10",
+    "zod": "^4.3.6"
+  },
+  "devDependencies": {
+    "eslint": "^9.39.5",
+    "supertest": "^7.2.2"
   }
 }

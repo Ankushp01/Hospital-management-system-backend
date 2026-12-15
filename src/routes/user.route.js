@@ -1,13 +1,39 @@
-import mongoose from 'mongoose'
-import { updateUser, getUserDetails, getUserList } from '../controllers/user.controller.js'
-import { Router } from 'express'
-import { verifyToken } from '../middlewares/auth.middleware.js'
+import { Router } from 'express';
+import {
+    updateUser,
+    getUserDetails,
+    getUserList,
+    createUserByAdmin,
+} from '../controllers/user.controller.js';
+import { authenticate } from '../middlewares/auth.middleware.js';
+import { authorize } from '../middlewares/authorize.middleware.js';
+import { validate } from '../middlewares/validate.middleware.js';
+import {
+    adminCreateUserSchema,
+    paginationQuerySchema,
+    updateProfileSchema,
+} from '../validators/schemas.js';
+import { ROLES } from '../constants/roles.js';
 
+const router = Router();
 
-const router = Router()
+router.get('/me', authenticate, getUserDetails);
+router.patch('/update', authenticate, validate({ body: updateProfileSchema }), updateUser);
 
-router.route('/update').patch(verifyToken, updateUser)
-router.route('/me').get(verifyToken, getUserDetails)
-router.route('/').get(verifyToken, getUserList)
+// Admin-only user management
+router.get(
+    '/',
+    authenticate,
+    authorize(ROLES.ADMIN),
+    validate({ query: paginationQuerySchema }),
+    getUserList
+);
+router.post(
+    '/',
+    authenticate,
+    authorize(ROLES.ADMIN),
+    validate({ body: adminCreateUserSchema }),
+    createUserByAdmin
+);
 
-export default router
+export default router;
