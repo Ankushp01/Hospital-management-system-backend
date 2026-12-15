@@ -192,6 +192,18 @@ export async function updateAppointment({ user, appointmentId, updates }) {
         const targetDate = updates.date ?? existing.date.toISOString();
         const targetSlot = updates.timeSlot ?? existing.timeSlot;
         const { normalizedDate } = parseAppointmentDateTime(targetDate, targetSlot);
+
+        const patientOverlap = await Appointment.findOne({
+            _id: { $ne: existing._id },
+            patientId: existing.patientId,
+            date: normalizedDate,
+            timeSlot: targetSlot,
+            status: { $in: ACTIVE_APPOINTMENT_STATUSES },
+        });
+        if (patientOverlap) {
+            throw new ApiError(409, 'Patient already has an active appointment at this date and time slot');
+        }
+
         existing.date = normalizedDate;
         existing.timeSlot = targetSlot;
     }

@@ -1,3 +1,4 @@
+import fs from 'fs';
 import { ApiError } from '../utils/ApiError.js';
 
 export function validate(schemas) {
@@ -14,6 +15,9 @@ export function validate(schemas) {
             }
             next();
         } catch (err) {
+            if (req.file?.path && fs.existsSync(req.file.path)) {
+                fs.unlinkSync(req.file.path);
+            }
             if (err.name === 'ZodError') {
                 const issues = err.issues || err.errors || [];
                 const message = issues.map((i) => `${i.path.join('.') || 'field'}: ${i.message}`).join('; ');

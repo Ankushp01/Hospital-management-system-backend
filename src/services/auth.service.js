@@ -9,6 +9,7 @@ import { uploadOnCloudinary } from '../utils/cloudinary.js';
 import { ROLES } from '../constants/roles.js';
 import { env } from '../config/environment.js';
 import { toUserDTO } from '../dtos/index.js';
+import { hasValidImageSignature } from '../middlewares/multer.middleware.js';
 
 export async function getProfileForUser(user) {
     if (!user) return null;
@@ -57,6 +58,12 @@ export async function registerPatient(payload, avatarLocalPath = null) {
 
     let avatarUrl = null;
     if (avatarLocalPath) {
+        if (!hasValidImageSignature(avatarLocalPath)) {
+            if (fs.existsSync(avatarLocalPath)) {
+                fs.unlinkSync(avatarLocalPath);
+            }
+            throw new ApiError(400, 'Invalid image file signature');
+        }
         if (env.cloudinary.cloudName && env.cloudinary.apiKey && env.cloudinary.apiSecret) {
             const uploaded = await uploadOnCloudinary(avatarLocalPath);
             avatarUrl = uploaded?.secure_url || uploaded?.url || null;

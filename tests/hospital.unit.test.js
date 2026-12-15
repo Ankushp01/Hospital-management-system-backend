@@ -182,6 +182,7 @@ Doctor.create = async (data) => {
 Appointment.findOne = (filter = {}) =>
     makeQuery(async () => {
         for (const a of store.appointments.values()) {
+            if (filter._id?.$ne && a._id.toString() === filter._id.$ne.toString()) continue;
             if (filter.patientId && a.patientId.toString() !== filter.patientId.toString()) continue;
             if (filter.doctorId && a.doctorId.toString() !== filter.doctorId.toString()) continue;
             if (filter.timeSlot && a.timeSlot !== filter.timeSlot) continue;
@@ -561,4 +562,26 @@ test('7. Prescriptions: Unauthenticated blocked, Doctor relationship enforced, P
         .set('Authorization', `Bearer ${p1Token}`);
     assert.equal(ownRead.status, 200);
     assert.equal(ownRead.body.data.length, 1);
+});
+
+test('8. File Upload & CSRF Security: Rejects spoofed image magic bytes and unauthorized CORS origins', async () => {
+    const fs = await import('fs');
+    const os = await import('os');
+    const path = await import('path');
+    const { hasValidImageSignature } = await import('../src/middlewares/multer.middleware.js');
+
+    const fakeJpg = path.join(os.tmpdir(), `fake_${Date.now()}.jpg`);
+    fs.writeFileSync(fakeJpg, Buffer.from('<script>alert(1)</script>'));
+    assert.equal(hasValidImageSignature(fakeJpg), false);
+    fs.unlinkSync(fakeJpg);
+
+    const realJpg = path.join(os.tmpdir(), `real_${Date.now()}.jpg`);
+    fs.writeFileSync(realJpg, Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00]));
+    assert.equal(hasValidImageSignature(realJpg), true);
+    fs.unlinkSync(realJpg);
+
+    const csrfRes = await request(app)
+        .post('/api/v1/auth/refresh')
+        .set('Origin', 'https://evil-attacker.example');
+    assert.equal(csrfRes.status, 403);
 });
