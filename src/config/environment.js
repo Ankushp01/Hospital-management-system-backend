@@ -10,10 +10,7 @@ function getRequiredEnv(name, fallbackForDevOrTest = undefined) {
     if (value && value.trim() !== '') {
         return value.trim();
     }
-    if (!isProd && fallbackForDevOrTest !== undefined) {
-        return fallbackForDevOrTest;
-    }
-    if (isTest && fallbackForDevOrTest !== undefined) {
+    if ((!isProd || isTest) && fallbackForDevOrTest !== undefined) {
         return fallbackForDevOrTest;
     }
     throw new Error(`Missing required environment variable: ${name}`);
@@ -33,8 +30,9 @@ export function loadEnv() {
         isTest: nodeEnv === 'test',
         port: Number(process.env.PORT) || 8000,
         mongoUri: isTest
-            ? process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/hospital_test'
+            ? process.env.TEST_MONGO_URI?.trim() || process.env.MONGODB_URI?.trim() || ''
             : getRequiredEnv('MONGODB_URI'),
+        testMongoUri: process.env.TEST_MONGO_URI?.trim() || '',
         accessTokenSecret: getRequiredEnv(
             'ACCESS_TOKEN_SECRET',
             isTest ? 'test-access-secret-key-min-32-chars!!' : undefined

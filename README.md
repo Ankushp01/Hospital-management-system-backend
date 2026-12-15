@@ -101,37 +101,49 @@ Medicine (Prescription)
 
 ---
 
-## 6. Environment Configuration
+## 6. Environment Configuration (MongoDB Atlas)
 Copy `.env.example` to `.env` and fill in values (never commit `.env`):
-* `MONGODB_URI`
+* `MONGODB_URI`: MongoDB Atlas SRV connection string targeting `hospital_management`
+* `TEST_MONGO_URI`: MongoDB Atlas SRV connection string targeting `hospital_management_test` (isolated from production)
 * `ACCESS_TOKEN_SECRET`, `ACCESS_TOKEN_EXPIRY`
 * `REFRESH_TOKEN_SECRET`, `REFRESH_TOKEN_EXPIRY`
-* `FRONTEND_URL` (comma-separated CORS allowlist)
+* `FRONTEND_URL` (comma-separated CORS allowlist, e.g. `http://localhost:5173`)
 * `COOKIE_SECURE`, `COOKIE_SAME_SITE`
 
 ---
 
-## 7. Local Setup, Testing & Migrations
-```bash
-npm install
+## 7. Local Setup, Atlas Initialization & Testing
+
+**Windows PowerShell:**
+```powershell
+npm ci
+Copy-Item .env.example .env
+# Populate MONGODB_URI (hospital_management) and TEST_MONGO_URI (hospital_management_test) in .env
+
+# 1. Initialize & verify all Atlas schema indexes (non-destructive)
+npm run db:indexes
+
+# 2. Provision initial Admin account
+$env:ADMIN_EMAIL="admin@hospital.local"
+$env:ADMIN_PASSWORD="StrongPassword123!"
+$env:ADMIN_FULL_NAME="Hospital Administrator"
+npm run seed:admin
+Remove-Item Env:ADMIN_EMAIL, Env:ADMIN_PASSWORD, Env:ADMIN_FULL_NAME
+
+# 3. Run lint and unit + Atlas integration tests
 npm run lint
-npm test          # Runs HTTP/unit tests; live Mongo suite runs when TEST_MONGO_URI is set
+npm test
+
+# 4. Start API server
 npm run dev
 ```
 
-**Migrations:**
-```bash
-# 1. Inspect and remove legacy TTL index on appointments.expiresAt
-npm run migrate:ttl:dry
-npm run migrate:ttl:exec
-
-# 2. Provision initial Admin account
-ADMIN_EMAIL="admin@hospital.local" ADMIN_PASSWORD="StrongPassword123!" npm run seed:admin
-```
+**Note on Legacy Migrations:**
+Because `hospital_management` is a fresh database, **do not** run `migrate:ttl:exec` or `migrate:data:exec` on it. Those scripts are retained strictly for upgrading legacy databases if ever needed.
 
 ---
 
 ## 8. Production Deployment Checklist
-- Set `NODE_ENV=production`, `COOKIE_SECURE=true`, `COOKIE_SAME_SITE=none` (if cross-origin) or `lax` (same-site), and strong 32+ char JWT secrets.
-- Run `npm run migrate:ttl:dry` and `npm run migrate:ttl:exec` on existing databases before serving traffic.
-- Provision the initial Admin using `npm run seed:admin`.
+- Set `NODE_ENV=production`, `COOKIE_SECURE=true`, `COOKIE_SAME_SITE=none` (cross-origin) or `lax` (same-site), and strong 32+ char JWT secrets.
+- Run `npm run db:indexes` against `hospital_management` before serving traffic.
+- Provision the initial Admin using `npm run seed:admin` (never expose public Admin registration).

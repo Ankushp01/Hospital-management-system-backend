@@ -15,6 +15,7 @@
     "dev": "nodemon src/server.js",
     "lint": "eslint src tests",
     "test": "node --test tests/*.test.js",
+    "db:indexes": "node src/migrations/initIndexes.js",
     "migrate:ttl:dry": "node src/migrations/removeAppointmentTtl.js --dry-run",
     "migrate:ttl:exec": "node src/migrations/removeAppointmentTtl.js --execute",
     "migrate:data:dry": "node src/migrations/migrateLegacyData.js --dry-run",
