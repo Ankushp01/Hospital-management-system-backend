@@ -1,68 +1,41 @@
-import { Medicine } from '../models/medicines.model.js'
-import { Doctor } from '../models/doctor.model.js'
-import { Patient } from '../models/patient.model.js'
-import { ApiError } from '../utils/ApiError.js';
+import { asyncHandler } from '../utils/asyncHandler.js';
 import { ApiResponse } from '../utils/ApiResponse.js';
-import { asyncHandler } from '../utils/asyncHandler.js'
-import mongoose from 'mongoose';
+import * as prescriptionService from '../services/prescription.service.js';
 
-const prescriptionByDoctor = asyncHandler(async (req, res) => {
-    const { doctorName, patientName, medicines } = req.body;
-
-    const doctor = await Doctor.findOne({ fullName: doctorName });
-    const patient = await Patient.findOne({ fullName: patientName });
-
-    if (!doctor || !patient || !medicines) {
-        throw new ApiError(400, 'Doctor, Patient, or Medicine data is missing');
-    }
-
-    const prescription = await Medicine.create({
-        doctor: doctor._id,
-        patient: patient._id,
-        medicines
+export const prescriptionByDoctor = asyncHandler(async (req, res) => {
+    const prescription = await prescriptionService.createPrescription({
+        user: req.user,
+        ...req.body,
     });
 
     return res
         .status(201)
-        .json(new ApiResponse(201, prescription, 'Prescription successfully created'));
+        .json(new ApiResponse(201, prescription, 'Prescription created successfully'));
 });
 
-const viewPrescription = asyncHandler(async (req, res) => {
-    const { patientName } = req.params;
-    console.log("Incoming prescription data:", req.body, req.params);
-    if (!patientName) {
-        throw new ApiError(400, 'Patient name is required');
-    }
-    const patient = await Patient.findOne({ fullName: patientName });
-    if (!patient) {
-        throw new ApiError(404, 'Patient not found');
-    }
-    const prescription = await Medicine.find({ patient: patient._id })
-        .populate('doctor', 'fullName')
-        .populate('patient', 'fullName');
-    if (!prescription || prescription.length === 0) {
-        throw new ApiError(404, 'No prescription found for this patient');
-    }
-    return res.status(200).json(prescription);
-});
-
-const removePrescription = asyncHandler(async (req, res) => {
-    const { id } = req.body;
-
-    if (!id) {
-        throw new ApiError(400, 'Prescription ID is required');
-    }
-
-    const prescription = await Medicine.findByIdAndDelete(id);
-
-    if (!prescription) {
-        throw new ApiError(404, 'Prescription not found');
-    }
+export const viewPrescriptions = asyncHandler(async (req, res) => {
+    const patientIdParam = req.validatedParams?.patientId || null;
+    const { page, limit } = req.validatedQuery || {};
+    const result = await prescriptionService.listPrescriptions({
+        user: req.user,
+        patientIdParam,
+        page,
+        limit,
+    });
 
     return res
         .status(200)
-        .json(new ApiResponse(200, prescription, 'Prescription removed successfully'));
+        .json(new ApiResponse(200, result.items, 'Prescriptions retrieved successfully', result.pagination));
 });
 
+export const removePrescription = asyncHandler(async (req, res) => {
+    const prescriptionId = req.validatedParams?.id || req.params.id;
+    const result = await prescriptionService.deletePrescription({
+        user: req.user,
+        prescriptionId,
+    });
 
-export { prescriptionByDoctor, viewPrescription, removePrescription }
+    return res
+        .status(200)
+        .json(new ApiResponse(200, result, 'Prescription removed successfully'));
+});

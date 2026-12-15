@@ -1,36 +1,28 @@
 import mongoose from 'mongoose';
 
 const patientSchema = new mongoose.Schema(
-  {
-    userId: {
-      type: mongoose.Types.ObjectId,
-      ref: 'User'
+    {
+        userId: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: 'User',
+            required: true,
+            unique: true,
+        },
+        fullName: {
+            type: String,
+            required: true,
+            trim: true,
+        },
+        age: {
+            type: String,
+            trim: true,
+        },
+        gender: {
+            type: String,
+            enum: ['M', 'F', 'N', 'Other'],
+        },
     },
-    fullName: {
-      type: String,
-      required: true
-    },
-    age: {
-      type: String,
-    },
-    gender: {
-      type: String,
-      enum: ['M', 'F', 'N']
-    },
-    medicine: {
-      type: String,
-    },
-    byDoctor: {
-      type: Array,
-    }
-    // diseaseName: {
-    //   type: String,
-    // },
-    // diagnosis: {
-    //   type: String,
-    // }
-  },
-  { timestamps: true }
+    { timestamps: true }
 );
 
-export const Patient = mongoose.model("Patient", patientSchema);
+export const Patient = mongoose.model('Patient', patientSchema);

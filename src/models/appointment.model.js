@@ -1,49 +1,70 @@
-import mongoose from 'mongoose'
+import mongoose from 'mongoose';
+import {
+    ALL_APPOINTMENT_STATUSES,
+    ACTIVE_APPOINTMENT_STATUSES,
+    APPOINTMENT_STATUS,
+} from '../constants/roles.js';
 
 const appointmentSchema = new mongoose.Schema(
     {
         patientId: {
-            type: mongoose.Types.ObjectId,
+            type: mongoose.Schema.Types.ObjectId,
             ref: 'Patient',
-            required: true
+            required: true,
         },
         patientName: {
             type: String,
-            // ref: 'User',
-            required: true
+            required: true,
+            trim: true,
+        },
+        doctorId: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: 'Doctor',
+            required: true,
+        },
+        doctorName: {
+            type: String,
+            required: true,
+            trim: true,
         },
         date: {
             type: Date,
-            required: true
-        },
-        status: {
-            type: String,
-            enum: ['pending', 'done'],
-            default: 'pending'
+            required: true,
         },
         timeSlot: {
             type: String,
-            required: true
+            required: true,
+            trim: true,
         },
-        doctor: {
+        status: {
             type: String,
-            required: true
+            enum: ALL_APPOINTMENT_STATUSES,
+            default: APPOINTMENT_STATUS.SCHEDULED,
         },
-        confirmationByDoctor: {
+        notes: {
             type: String,
-            enum: ['confirmed', 'pending', 'cancelled'],
-            default: 'pending',
-            required: true
+            trim: true,
         },
-        expiresAt: {
-            type: Date,
-            default: () => Date.now() + 24 * 60 * 60 * 1000, // expires in 24h
-            index: { expires: 0 }
-        }
     },
     {
-        timestamps: true // Fixed typo: was "Timestamp"
+        timestamps: true,
     }
-)
+);
 
-export const Appointment = mongoose.model("Appointment", appointmentSchema)
+// Concurrency-safe unique slot reservation:
+// Prevents two concurrent bookings for the same doctor, date, and timeSlot
+// while allowing previously Cancelled/No-show slots to be re-booked.
+appointmentSchema.index(
+    { doctorId: 1, date: 1, timeSlot: 1 },
+    {
+        unique: true,
+        partialFilterExpression: {
+            status: { $in: ACTIVE_APPOINTMENT_STATUSES },
+        },
+    }
+);
+
+appointmentSchema.index({ patientId: 1, date: 1 });
+appointmentSchema.index({ doctorId: 1, date: 1 });
+
+export const Appointment = mongoose.model('Appointment', appointmentSchema);

@@ -1,28 +1,45 @@
-import mongoose from 'mongoose'
+import mongoose from 'mongoose';
+
+const DEFAULT_SLOTS = ['09:00', '09:30', '10:00', '10:30', '11:00', '14:00', '14:30', '15:00'];
 
 const doctorSchema = new mongoose.Schema(
     {
+        userId: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: 'User',
+            required: true,
+            unique: true,
+        },
         fullName: {
             type: String,
-            required:true
+            required: true,
+            trim: true,
         },
         age: {
             type: String,
-            required: true
+            trim: true,
         },
         city: {
-            type: String
+            type: String,
+            trim: true,
         },
         specialization: {
             type: String,
-            required: true
+            required: true,
+            trim: true,
         },
-        // hospital: {
-        //     type: mongoose.Types.ObjectId,
-        //     ref:"Hospital"
-        // }
+        hospital: {
+            type: String,
+            trim: true,
+        },
+        availableSlots: {
+            type: [String],
+            default: DEFAULT_SLOTS,
+        },
     },
-    { timestamp: true }
-)
+    { timestamps: true }
+);
 
-export const Doctor = mongoose.model('Doctor', doctorSchema)
+doctorSchema.index({ specialization: 1 });
+
+export const Doctor = mongoose.model('Doctor', doctorSchema);

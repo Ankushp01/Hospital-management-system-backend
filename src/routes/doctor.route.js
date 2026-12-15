@@ -1,9 +1,10 @@
-import mongoose from 'mongoose'
-import { getAllDoctors } from '../controllers/user.controller.js'
-import { Router } from 'express'
+import { Router } from 'express';
+import { getAllDoctors } from '../controllers/user.controller.js';
+import { validate } from '../middlewares/validate.middleware.js';
+import { paginationQuerySchema } from '../validators/schemas.js';
 
-const router = Router()
+const router = Router();
 
-router.route('/').get(getAllDoctors)
+router.get('/', validate({ query: paginationQuerySchema }), getAllDoctors);
 
-export default router
+export default router;

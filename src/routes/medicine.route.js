@@ -1,12 +1,50 @@
-import mongoose from 'mongoose'
-import { prescriptionByDoctor, viewPrescription, removePrescription } from '../controllers/medicine.controller.js'
+import { Router } from 'express';
+import {
+    prescriptionByDoctor,
+    viewPrescriptions,
+    removePrescription,
+} from '../controllers/medicine.controller.js';
+import { authenticate } from '../middlewares/auth.middleware.js';
+import { authorize } from '../middlewares/authorize.middleware.js';
+import { validate } from '../middlewares/validate.middleware.js';
+import {
+    createPrescriptionSchema,
+    paginationQuerySchema,
+    patientIdParamSchema,
+    prescriptionIdParamSchema,
+} from '../validators/schemas.js';
+import { ROLES } from '../constants/roles.js';
 
-import { Router } from 'express'
+const router = Router();
 
-const router = Router()
+router.use(authenticate);
 
-router.route('/').post(prescriptionByDoctor)
-router.route('/:patientName').get(viewPrescription)
-router.route('/').delete(removePrescription)
+router.post(
+    '/',
+    authorize(ROLES.DOCTOR),
+    validate({ body: createPrescriptionSchema }),
+    prescriptionByDoctor
+);
 
-export default router
+router.get(
+    '/',
+    authorize(ROLES.PATIENT, ROLES.DOCTOR, ROLES.ADMIN),
+    validate({ query: paginationQuerySchema }),
+    viewPrescriptions
+);
+
+router.get(
+    '/:patientId',
+    authorize(ROLES.PATIENT, ROLES.DOCTOR, ROLES.ADMIN),
+    validate({ params: patientIdParamSchema, query: paginationQuerySchema }),
+    viewPrescriptions
+);
+
+router.delete(
+    '/:id',
+    authorize(ROLES.DOCTOR, ROLES.ADMIN),
+    validate({ params: prescriptionIdParamSchema }),
+    removePrescription
+);
+
+export default router;
