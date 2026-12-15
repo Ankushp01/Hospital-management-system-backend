@@ -585,3 +585,19 @@ test('8. File Upload & CSRF Security: Rejects spoofed image magic bytes and unau
         .set('Origin', 'https://evil-attacker.example');
     assert.equal(csrfRes.status, 403);
 });
+
+test('9. CORS Preflight: Allows X-Requested-With, Content-Type, Authorization with credentials for allowed origin', async () => {
+    const preflightRes = await request(app)
+        .options('/api/v1/auth/refresh')
+        .set('Origin', 'http://localhost:5173')
+        .set('Access-Control-Request-Method', 'POST')
+        .set('Access-Control-Request-Headers', 'content-type, authorization, x-requested-with');
+
+    assert.equal(preflightRes.status, 204);
+    assert.equal(preflightRes.headers['access-control-allow-origin'], 'http://localhost:5173');
+    assert.equal(preflightRes.headers['access-control-allow-credentials'], 'true');
+    const allowHeaders = (preflightRes.headers['access-control-allow-headers'] || '').toLowerCase();
+    assert.ok(allowHeaders.includes('x-requested-with'));
+    assert.ok(allowHeaders.includes('content-type'));
+    assert.ok(allowHeaders.includes('authorization'));
+});
